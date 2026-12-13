@@ -287,6 +287,44 @@ test('device/poll：重复 poll 不重复写盘、不重复查登录名', async 
   assertNoCredentialLeak(second.body, 'device/poll（重复）');
 });
 
+test('device/poll：登录名查询挂起时不阻塞授权落盘（慢网络不能拖住界面）', async () => {
+  // 复现场景：本机到 GitHub 查 /user 要 20+ 秒（IP 竞速 + DNS 回退叠加），
+  //   旧实现把这次查询放在落盘关键路径上，导致「GitHub 已授权成功、插件半分钟才刷新」。
+  // 这里让 /user 永不 resolve，验证 poll 依然立刻返回 authorized 且 token 已落盘。
+  const clock = { value: Date.now() };
+  const fetchImpl = async (url) => {
+    const target = String(url);
+    if (target.endsWith('/login/device/code')) {
+      return jsonResponse({
+        device_code: DEVICE_CODE, user_code: USER_CODE,
+        verification_uri: VERIFICATION_URI, verification_uri_complete: VERIFICATION_URI_COMPLETE,
+        expires_in: DEVICE_CODE_TTL_SECONDS, interval: POLL_INTERVAL_SECONDS,
+      });
+    }
+    if (target.endsWith('/login/oauth/access_token')) {
+      return jsonResponse({ access_token: ACCESS_TOKEN, token_type: 'bearer', scope: 'repo,workflow' });
+    }
+    if (target.endsWith('/user')) {
+      // 故意挂起：若落盘还 await 它，本测试会超时失败
+      return await new Promise(() => {});
+    }
+    throw new Error(`未预期的上游请求: ${target}`);
+  };
+  setDeviceFlowUpstreamDeps({ fetchImpl, now: () => clock.value, sleep: async () => {} });
+  await postJson('/api/git-push/auth/device/start', { clientId: OAUTH_CLIENT_ID });
+  clock.value += CLOCK_ADVANCE_MS;
+
+  const started = Date.now();
+  const response = await postJson('/api/git-push/auth/device/poll');
+  assert.equal(response.status, 200, '查登录名挂起不该让 poll 变成 5xx');
+  assert.equal(response.body.state, 'authorized');
+  assert.equal(response.body.tokenGranted, true);
+  assert.ok(Date.now() - started < 3_000, 'poll 必须立刻返回，不能等挂起的 /user');
+  const saved = readConfigFile();
+  assert.equal(saved.githubToken, ACCESS_TOKEN, 'token 必须已经落盘');
+  assert.equal(saved.githubAuth?.mode, 'device-flow');
+});
+
 test('device/poll：查不到登录名也要落成授权成功（展示字段不能拖垮主流程）', async () => {
   const upstream = installFakeUpstream({ loginStatus: 500 });
   await postJson('/api/git-push/auth/device/start', { clientId: OAUTH_CLIENT_ID });
