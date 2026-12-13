@@ -1,6 +1,6 @@
 {
   "name": "dsh-git-push",
-  "version": "3.2.2",
+  "version": "3.2.3",
   "description": "DSH git 自动提交推送插件——统一函数入口架构（规则/审计/git/自身/侧边栏/评分/豁免/上下文/HTTP/测试十大总入口）",
   "type": "module",
   "main": "lib/index.js",
@@ -88,10 +88,6 @@
     "url": "https://github.com/EIGHTfs/dsh-git-push/issues"
   },
   "homepage": "https://github.com/EIGHTfs/dsh-git-push#readme",
-  "peerDependencies": {
-    "@deepseek-ai/dsh-tools": ">=0.1.6-0 <0.3.0-0",
-    "@deepseek-ai/schemastery": ">=3.0.0 <4.0.0-0"
-  },
   "dshScopeCheck": {
     "note": "拼接产物作用域检查：files 里每个文件都查「同作用域重名 / 顶层声明 / 命名前缀」。查法：git-sluice scope-check（无参数即读本块 files）；其它项目只要在自己的 package.json 写同名字段即可复用同一套判定",
     "files": [
