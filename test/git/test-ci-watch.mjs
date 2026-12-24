@@ -19,6 +19,12 @@ const failedRun = (over = {}) => ({
   ...over,
 });
 
+const passedRun = (over = {}) => ({
+  id: 200, name: 'Build', status: 'completed', conclusion: 'success',
+  html_url: 'https://github.com/o/r/actions/runs/200', head_sha: 'abcdef123456',
+  ...over,
+});
+
 test('resolveWorkflowId：名字 / 文件名 / 纯数字都能解析', async () => {
   const fetchImpl = async (path) => {
     if (path.endsWith('/actions/workflows')) {
@@ -68,6 +74,27 @@ test('滚动模式：includeExisting=true 时首轮就判定既有失败（测�
   const out = await job.done;
   assert.equal(out.status, 'failed');
   assert.match(out.detail, /CI 失败/);
+});
+
+test('滚动模式：includeExisting=true 时既有成功也返回 completed', async () => {
+  const fetchImpl = async () => jsonResponse(200, { workflow_runs: [passedRun()] });
+  const job = buildCiWatchJobSpec({ owner: 'o', repo: 'r', token: 't', intervalMs: 2, includeExisting: true, fetchImpl }).run();
+  const out = await job.done;
+  assert.equal(out.status, 'completed', '成功也要结束 job，不能继续盯着等');
+  assert.match(out.detail, /CI 通过/);
+});
+
+test('滚动模式：后续新提交成功也结束 job（不再只报失败）', async () => {
+  let round = 0;
+  const fetchImpl = async () => {
+    round += 1;
+    if (round === 1) return jsonResponse(200, { workflow_runs: [passedRun({ id: 300 })] });
+    return jsonResponse(200, { workflow_runs: [passedRun({ id: 301, head_sha: 'bbbbbb123456' })] });
+  };
+  const job = buildCiWatchJobSpec({ owner: 'o', repo: 'r', token: 't', intervalMs: 2, fetchImpl }).run();
+  const out = await job.done;
+  assert.equal(out.status, 'completed');
+  assert.match(out.detail, /CI 通过/);
 });
 
 test('workflow 过滤：走 /actions/workflows/{id}/runs', async () => {

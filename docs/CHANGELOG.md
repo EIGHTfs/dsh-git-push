@@ -15,6 +15,7 @@
 
 | 版本 | 内容 |
 |------|------|
+| 3.2.6 | **`git_ci_watch` 改为「CI 出结果即结束 job」**：滚动模式原来只有失败才返回（成功不报、继续盯，调用方永远等不到 job 结束）。现在成功也 `completed` 并回传结论（`output` 里 `conclusion=success`）。指定 sha 模式不变。 |
 | 3.2.5 | **新增 `git_ci_watch`**：注册宿主后台 job 一直轮询 GitHub Actions，**CI 失败就把 job 记为 failed**（附 run 链接）；成功不报、继续盯。判定用 GitHub 原字段 `status` + `conclusion`（success/neutral/skipped 算通过，其余算失败）。参数：`workflow`（只盯指定 workflow，名字/yml 文件名/id 都认）、`includeExisting`（首轮也判既有失败——可拿已知失败的 workflow 当测试）、`sha`（只盯某个提交，出结果即结束）、`intervalMs`（轮询间隔，缺省 30s）。 |
 | 3.2.4 | **授权成功不再慢 26 秒**：登录名查询从落盘关键路径移到后台——原先 `await fetchGithubLogin` 向 GitHub 查 `/user`，本机 DNS 被污染时走 IP 竞速→DNS 回退，8s 主超时 + 回退上限叠加实测约 26 秒，表现为「GitHub 已授权成功，插件半分钟才显示已连接」。现在 token 与元数据（login 暂空）先同步落盘立即返回，登录名用 3s 独立上限后台补写（键级合并只补 login，失败留空、下次重新检测再查）。新增「/user 挂起时 poll 仍立刻返回且 token 已落盘」测试钉死该语义。 |
 | 3.2.3 | **移除 `peerDependencies`（修假不兼容）**：DSH 0.3.0-rc.1 下插件被判「不兼容，要求 `@deepseek-ai/dsh-tools >=0.1.6-0 <0.3.0-0`」，实际是上界写死造成的——该版本 dsh-tools **仍导出 `defineTool`**，签名也一致（单参数 options；我们传的 name/description/parameters/output/execute 全是它读的字段），而本插件只用这一个 API。`schemastery` 同理：`lib/app/schema.js` 有 `makeFallbackSchema` 兜底，缺了也能跑。两者本就是「宿主条件提供」，代码侧早已 try/catch + 兜底，声明只剩制造安装期误判一个作用，故移除。 |
